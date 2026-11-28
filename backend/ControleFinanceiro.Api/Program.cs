@@ -1,11 +1,15 @@
 using System.Reflection;
 using System.Text;
+using System.Text.Json;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using ControleFinanceiro.Api.Health;
 using ControleFinanceiro.Api.Middleware;
 using ControleFinanceiro.Api.Swagger;
 using ControleFinanceiro.Infrastructure;
@@ -13,8 +17,21 @@ using ControleFinanceiro.Infrastructure.Data;
 
 var builder = WebApplication.CreateBuilder(args);
 
+if (!builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing"))
+{
+    builder.Logging.ClearProviders();
+    builder.Logging.AddJsonConsole(options =>
+    {
+        options.TimestampFormat = "yyyy-MM-ddTHH:mm:ss.fffZ";
+        options.UseUtcTimestamp = true;
+    });
+}
+
 builder.Services.AddProblemDetails();
 builder.Services.AddInfrastructure(builder.Configuration);
+
+builder.Services.AddHealthChecks()
+    .AddCheck<DatabaseHealthCheck>("database", tags: new[] { "ready" });
 
 builder.Services.AddControllers();
 
@@ -137,13 +154,23 @@ builder.Services.AddRateLimiter(options =>
 
 var app = builder.Build();
 
+var appVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.0";
+app.Logger.LogInformation(
+    "Iniciando ControleFinanceiro.Api v{Version} no ambiente {Environment}",
+    appVersion,
+    app.Environment.EnvironmentName);
+
+app.UseMiddleware<RequestObservabilityMiddleware>();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
-if (app.Environment.IsDevelopment())
+var autoMigrate = app.Configuration.GetValue<bool>("AUTO_MIGRATE");
+if ((app.Environment.IsDevelopment() || autoMigrate) && !app.Environment.IsEnvironment("Testing"))
 {
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    app.Logger.LogInformation("Aplicando migrations do banco de dados...");
     db.Database.Migrate();
+    app.Logger.LogInformation("Migrations aplicadas com sucesso.");
 }
 
 app.UseSwagger();
@@ -159,9 +186,48 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
+app.MapHealthChecks("/health", new HealthCheckOptions
+{
+    ResponseWriter = (context, report) => WriteHealthResponseAsync(context, report, appVersion, app.Environment.EnvironmentName)
+});
+
+app.MapHealthChecks("/health/live", new HealthCheckOptions
+{
+    Predicate = _ => false,
+    ResponseWriter = (context, report) => WriteHealthResponseAsync(context, report, appVersion, app.Environment.EnvironmentName)
+});
+
 app.MapControllers();
 
 app.Run();
 
+static async Task WriteHealthResponseAsync(
+    HttpContext context,
+    HealthReport report,
+    string version,
+    string environment)
+{
+    context.Response.ContentType = "application/json; charset=utf-8";
+
+    var payload = new
+    {
+        status = report.Status.ToString(),
+        service = "ControleFinanceiro.Api",
+        version,
+        environment,
+        timestamp = DateTime.UtcNow,
+        totalDurationMs = Math.Round(report.TotalDuration.TotalMilliseconds, 2),
+        checks = report.Entries.Select(entry => new
+        {
+            name = entry.Key,
+            status = entry.Value.Status.ToString(),
+            description = entry.Value.Description,
+            durationMs = Math.Round(entry.Value.Duration.TotalMilliseconds, 2)
+        })
+    };
+
+    await context.Response.WriteAsync(
+        JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true }));
+}
 
 public partial class Program { }

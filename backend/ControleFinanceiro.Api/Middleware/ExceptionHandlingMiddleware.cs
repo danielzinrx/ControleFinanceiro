@@ -14,14 +14,12 @@ public class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Exception
             if (context.Response.StatusCode == StatusCodes.Status404NotFound && !context.Response.HasStarted && context.Response.ContentType == null)
             {
                 context.Response.ContentType = "application/problem+json";
-                var problem = new ProblemDetails
-                {
-                    Type = "https://tools.ietf.org/html/rfc7231#section-6.5.4",
-                    Title = "Não Encontrado",
-                    Status = StatusCodes.Status404NotFound,
-                    Detail = $"O recurso '{context.Request.Path}' não foi encontrado.",
-                    Instance = context.Request.Path
-                };
+                var problem = CreateProblemDetails(
+                    context,
+                    "https://tools.ietf.org/html/rfc7231#section-6.5.4",
+                    "Não Encontrado",
+                    StatusCodes.Status404NotFound,
+                    $"O recurso '{context.Request.Path}' não foi encontrado.");
                 await context.Response.WriteAsJsonAsync(problem);
             }
         }
@@ -98,6 +96,20 @@ public class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Exception
         context.Response.StatusCode = statusCode;
         context.Response.ContentType = "application/problem+json";
 
+        var problemDetails = CreateProblemDetails(context, type, title, statusCode, detail);
+        await context.Response.WriteAsJsonAsync(problemDetails);
+    }
+
+    private static ProblemDetails CreateProblemDetails(
+        HttpContext context,
+        string type,
+        string title,
+        int statusCode,
+        string detail)
+    {
+        var correlationId = context.Items[RequestObservabilityMiddleware.CorrelationIdHeader]?.ToString()
+                            ?? context.TraceIdentifier;
+
         var problemDetails = new ProblemDetails
         {
             Type = type,
@@ -106,7 +118,7 @@ public class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Exception
             Detail = detail,
             Instance = context.Request.Path
         };
-
-        await context.Response.WriteAsJsonAsync(problemDetails);
+        problemDetails.Extensions["correlationId"] = correlationId;
+        return problemDetails;
     }
 }

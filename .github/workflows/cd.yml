@@ -1,0 +1,115 @@
+name: CD — Entrega Contínua e Implantação Versionada
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Tag da imagem no GHCR para implantar ou fazer rollback (ex: latest, develop, sha-abc1234, v1.0.0)'
+        required: true
+        default: 'latest'
+        type: string
+      environment:
+        description: 'Ambiente de destino'
+        required: true
+        default: 'staging'
+        type: choice
+        options:
+          - staging
+          - production
+
+permissions:
+  contents: write
+  packages: read
+
+jobs:
+  deploy-validation:
+    name: Validar Implantação / Rollback (${{ github.event.inputs.environment || 'production' }})
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout do código-fonte
+        uses: actions/checkout@v4
+
+      - name: Definir imagem alvo para implantação
+        id: target
+        run: |
+          OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.image_tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          IMAGE="ghcr.io/${OWNER_LOWER}/controlefinanceiro-api:${TAG}"
+          echo "IMAGE=${IMAGE}" >> $GITHUB_OUTPUT
+          echo "TAG=${TAG}" >> $GITHUB_OUTPUT
+
+      - name: Autenticar no GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Validar configuração do Docker Compose
+        env:
+          POSTGRES_PASSWORD: cd_validation_password
+          JWT_KEY: CD_VALIDATION_JWT_KEY_MIN_32_CHARACTERS_LONG
+          API_IMAGE: ${{ steps.target.outputs.IMAGE }}
+        run: docker compose -f backend/docker-compose.yml config --quiet
+
+      - name: Baixar imagem versionada do registro e implantar stack
+        env:
+          POSTGRES_DB: controle_financeiro_cd
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: cd_validation_password
+          JWT_KEY: CD_VALIDATION_JWT_KEY_MIN_32_CHARACTERS_LONG
+          API_IMAGE: ${{ steps.target.outputs.IMAGE }}
+          AUTO_MIGRATE: 'true'
+        run: |
+          docker compose -f backend/docker-compose.yml pull api
+          docker compose -f backend/docker-compose.yml up -d --no-build
+
+      - name: Verificar saúde pós-implantação (/health)
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:5065/health; then
+              echo ""
+              echo "Implantação validada com sucesso!"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Falha na verificação de saúde pós-implantação!"
+          exit 1
+
+      - name: Gerar resumo da entrega no GitHub Actions
+        if: success()
+        run: |
+          {
+            echo "## Implantação Validada com Sucesso"
+            echo "- **Ambiente:** \`${{ inputs.environment || 'production' }}\`"
+            echo "- **Imagem implantada:** \`${{ steps.target.outputs.IMAGE }}\`"
+            echo "- **Health check:** \`GET /health -> 200 Healthy\`"
+          } >> $GITHUB_STEP_SUMMARY
+
+      - name: Publicar GitHub Release para tags de versão (v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p release-assets
+          cp backend/docker-compose.yml release-assets/
+          cp backend/.env.example release-assets/
+          echo "API_IMAGE=${{ steps.target.outputs.IMAGE }}" > release-assets/RELEASE_IMAGE.txt
+          gh release create "${GITHUB_REF_NAME}" release-assets/* \
+            --title "ControleFinanceiro ${GITHUB_REF_NAME}" \
+            --notes "Release automatizada via pipeline CD. Imagem Docker: \`${{ steps.target.outputs.IMAGE }}\`"
+
+      - name: Logs e limpeza do ambiente de validação
+        if: always()
+        run: |
+          docker compose -f backend/docker-compose.yml logs --tail=30 api || true
+          docker compose -f backend/docker-compose.yml down -v || true

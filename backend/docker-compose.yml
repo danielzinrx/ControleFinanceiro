@@ -1,12 +1,43 @@
 services:
   postgres:
     image: postgres:16-alpine
+    container_name: controle-financeiro-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-controle_financeiro}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo backend/.env}
     ports:
-      - "5432:5432"
-    env_file: .env
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-controle_financeiro}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  api:
+    image: ${API_IMAGE:-controlefinanceiro-api:local}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: controle-financeiro-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${API_PORT:-5065}:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__Default: Host=postgres;Port=5432;Database=${POSTGRES_DB:-controle_financeiro};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo backend/.env}
+      Jwt__Key: ${JWT_KEY:?Defina JWT_KEY com pelo menos 32 caracteres no arquivo backend/.env}
+      Jwt__Issuer: ${JWT_ISSUER:-ControleFinanceiro}
+      Jwt__Audience: ${JWT_AUDIENCE:-ControleFinanceiroApp}
+      AUTO_MIGRATE: ${AUTO_MIGRATE:-true}
 
 volumes:
   pgdata:
-
