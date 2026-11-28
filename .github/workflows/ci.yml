@@ -83,7 +83,7 @@ jobs:
         run: dotnet list backend/ControleFinanceiro.slnx package --vulnerable --include-transitive
 
       - name: Detectar segredos expostos no repositório (Trivy Secret Scan)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.35.0
         with:
           scan-type: 'fs'
           scan-ref: '.'
@@ -92,7 +92,7 @@ jobs:
           format: 'table'
 
       - name: Analisar vulnerabilidades e configurações (Trivy FS)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.35.0
         with:
           scan-type: 'fs'
           scan-ref: '.'
@@ -179,7 +179,7 @@ jobs:
             GIT_SHA=${{ github.sha }}
 
       - name: Auditar imagem Docker gerada (Trivy Image Scan)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.35.0
         with:
           image-ref: ${{ steps.primary-tag.outputs.TAG }}
           severity: 'HIGH,CRITICAL'
