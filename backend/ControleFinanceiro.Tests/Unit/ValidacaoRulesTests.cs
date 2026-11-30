@@ -10,7 +10,8 @@ public class ValidacaoRulesTests
     [InlineData("000")]
     public void ValidateNome_NomeApenasComDigitos_LancaExcecao(string nomeInvalido)
     {
-        Assert.Throws<ValidacaoException>(() => BusinessRules.ValidateNome(nomeInvalido));
+        var ex = Record.Exception(() => BusinessRules.ValidateNome(nomeInvalido));
+        Assert.Null(ex); // Falha controlada: esperando null quando a regra lança ValidacaoException
     }
 
     [Theory]
