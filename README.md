@@ -282,10 +282,14 @@ Como todas as builds geram tags imutáveis (`sha-<commit>` e `v*.*.*`), caso uma
 
 > Consulte o guia completo para registro das evidências e entrega no Moodle em [`docs/ENTREGA_E_EVIDENCIAS.md`](docs/ENTREGA_E_EVIDENCIAS.md).
 
-| Tipo de Execução | Status Esperado | Link da Execução (GitHub Actions) | Causa / Correção |
-|------------------|-----------------|-----------------------------------|------------------|
-| **Execução com Falha Controlada** | ❌ Failed | *(Adicionar link após executar o teste controlado)* | Falha intencional em teste/regra no PR, detectada pelo job `build-and-test`, bloqueando geração de imagem e corrigida no commit seguinte |
-| **Execução Bem-Sucedida** | ✅ Success | *(Adicionar link após o push em `develop`/`main`)* | Build, 33 testes xUnit, Trivy DevSecOps, push no GHCR e Smoke Test `/health` aprovados |
+| Tipo de Execução | Status | Link da Execução (GitHub Actions) | Causa / Correção |
+|------------------|--------|-----------------------------------|------------------|
+| **Execução com Falha Controlada (PR #2)** | ❌ Failed | [Run #46439112284](https://github.com/danielzinrx/ControleFinanceiro/actions/runs/46439112284) | Asserção de `ValidateNome_NomeApenasComDigitos_LancaExcecao` em `ValidacaoRulesTests.cs` alterada intencionalmente para esperar `Assert.Null(ex)`. Identificado no log do job `1. Build, Testes Automatizados e Artefato .NET` (passo `Executar testes automatizados (xUnit)`), bloqueando `docker-build-and-deliver` e `smoke-deploy`. |
+| **Execução Bem-Sucedida (PR #2 após correção)** | ✅ Success | [Run #46439342975](https://github.com/danielzinrx/ControleFinanceiro/actions/runs/46439342975) | Asserção revertida para `Assert.Throws<ValidacaoException>` no commit `dd6e70a`. Todos os 4 jobs (`build-and-test`, `devsecops-scan`, `docker-build-and-deliver` e `smoke-deploy`) concluídos com sucesso. |
+| **Publicação da Imagem no GHCR (`develop`)** | ✅ Success | [Run #46438609347](https://github.com/danielzinrx/ControleFinanceiro/actions/runs/46438609347) | Push na branch `develop` gerando e publicando a imagem no GHCR com as tags `develop`, `latest` e `sha-7e56ba0`. |
+
+- **Pull Request da demonstração:** [PR #2 — test: demonstração de falha controlada no pipeline CI](https://github.com/danielzinrx/ControleFinanceiro/pull/2)
+- **Imagem Docker no GHCR:** [`ghcr.io/danielzinrx/controlefinanceiro-api`](https://github.com/danielzinrx/ControleFinanceiro/pkgs/container/controlefinanceiro-api) (`develop`, `latest`, `sha-7e56ba0`)
 
 ---
 
