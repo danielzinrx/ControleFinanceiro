@@ -204,6 +204,13 @@ jobs:
     name: 4. Smoke Test de Implantação (Docker Compose + /health)
     runs-on: ubuntu-latest
     needs: [docker-build-and-deliver]
+    env:
+      POSTGRES_DB: controle_financeiro_ci
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ci_ephemeral_postgres_password
+      JWT_KEY: CI_EPHEMERAL_JWT_KEY_WITH_MORE_THAN_32_CHARS
+      API_IMAGE: ${{ needs.docker-build-and-deliver.outputs.primary_tag }}
+      AUTO_MIGRATE: 'true'
 
     steps:
       - name: Checkout do código-fonte
@@ -218,13 +225,6 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Subir stack PostgreSQL + API via Docker Compose
-        env:
-          POSTGRES_DB: controle_financeiro_ci
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: ci_ephemeral_postgres_password
-          JWT_KEY: CI_EPHEMERAL_JWT_KEY_WITH_MORE_THAN_32_CHARS
-          API_IMAGE: ${{ needs.docker-build-and-deliver.outputs.primary_tag }}
-          AUTO_MIGRATE: 'true'
         run: |
           if [ "${{ github.event_name }}" != "pull_request" ]; then
             docker compose -f backend/docker-compose.yml pull api

@@ -110,6 +110,12 @@ jobs:
 
       - name: Logs e limpeza do ambiente de validação
         if: always()
+        env:
+          POSTGRES_DB: controle_financeiro_cd
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: cd_validation_password
+          JWT_KEY: CD_VALIDATION_JWT_KEY_MIN_32_CHARACTERS_LONG
+          API_IMAGE: ${{ steps.target.outputs.IMAGE }}
         run: |
           docker compose -f backend/docker-compose.yml logs --tail=30 api || true
           docker compose -f backend/docker-compose.yml down -v || true

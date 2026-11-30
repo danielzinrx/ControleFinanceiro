@@ -75,7 +75,12 @@ Durante a apresentação prática, para demonstrar como identificar uma falha ap
 
 ---
 
-## 4. Sugestão de Divisão da Apresentação Prática
+## 4. Roteiro Final de Apresentação (Sucesso, Falha, Artefato, Deploy e Rollback)
 
-- **Integrante 1:** Apresentação da aplicação e API (objetivo, Swagger, endpoints), estratégia Git/GitHub (branches, PRs e colaboração) e testes automatizados (33 casos xUnit).
-- **Integrante 2:** Pipeline GitHub Actions (CI, DevSecOps com Trivy/NuGet, demonstração da execução com falha vs. sucesso), artefato Docker no GHCR, estratégia de deploy/rollback com Docker Compose e observabilidade (`/health` + logs estruturados).
+1. **Integrante 1 — Aplicação, Git e Testes:** Apresentação da API (.NET 10, Clean Architecture, Swagger, endpoints), estratégia Git/GitHub (`main`, `develop`, `fix/*`, PRs #1 e #2) e testes automatizados (33 casos xUnit).
+2. **Integrante 2 — Pipeline CI/CD, Artefato, Deploy e Observabilidade:**
+   - **Execução com falha:** mostrar [Run #46439112284](https://github.com/danielzinrx/ControleFinanceiro/actions/runs/46439112284) no [PR #2](https://github.com/danielzinrx/ControleFinanceiro/pull/2), destacando a falha no passo `Executar testes automatizados (xUnit)` e os jobs seguintes bloqueados (`skipped`).
+   - **Execução com sucesso:** mostrar [Run #46439342975](https://github.com/danielzinrx/ControleFinanceiro/actions/runs/46439342975) (PR #2 verde após correção) e [Run #46438609347](https://github.com/danielzinrx/ControleFinanceiro/actions/runs/46438609347) (publicação no GHCR).
+   - **Artefato GHCR:** mostrar o pacote `ghcr.io/danielzinrx/controlefinanceiro-api` com tags `sha-7e56ba0`, `develop` e `latest`.
+   - **Deploy e Rollback:** demonstrar `API_IMAGE=ghcr.io/danielzinrx/controlefinanceiro-api:develop` com `docker compose -f backend/docker-compose.yml pull api && docker compose -f backend/docker-compose.yml up -d --no-build`, validar `GET /health`, e realizar rollback trocando `API_IMAGE` para `sha-7e56ba0` (ou via `cd.yml` `workflow_dispatch`).
+   - **Observabilidade:** simular queda do PostgreSQL (`docker compose stop postgres`), validar `503 Unhealthy` e inspecionar logs JSON com `CorrelationId`.
