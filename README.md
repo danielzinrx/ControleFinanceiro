@@ -14,11 +14,10 @@
 
 ---
 
-## 👥 Integrantes da Dupla
+## 👥 Integrante
 
 | Nome Completo | GitHub |
 |---------------|--------|
-| **Felipe Gabriel do Nascimento Rodrigues** | https://github.com/Kyon-S2 |
 | **Daniel Carlos Delfino dos Santos** | https://github.com/danielzinrx |
 
 ---
