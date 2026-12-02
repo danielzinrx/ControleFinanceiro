@@ -36,12 +36,21 @@ builder.Services.AddHealthChecks()
 builder.Services.AddControllers();
 
 // CORS
-var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
-    ?? new[] { "http://localhost:5500", "http://127.0.0.1:5500", "https://kyon-s2.github.io" };
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>();
+if (allowedOrigins is not { Length: > 0 })
+{
+    allowedOrigins =
+    [
+        "http://localhost:3000",
+        "http://localhost:5500",
+        "http://127.0.0.1:5500",
+        "https://kyon-s2.github.io"
+    ];
+}
 
 builder.Services.AddCors(options =>
 {
-    options.AddDefaultPolicy(policy =>
+    options.AddPolicy("front", policy =>
     {
         policy.WithOrigins(allowedOrigins)
               .AllowAnyHeader()
@@ -180,7 +189,7 @@ app.UseSwaggerUI(c =>
     c.RoutePrefix = "swagger";
 });
 
-app.UseCors();
+app.UseCors("front");
 app.UseRateLimiter();
 
 app.UseAuthentication();

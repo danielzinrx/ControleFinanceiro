@@ -92,7 +92,19 @@ public class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Exception
                 break;
         }
 
+        // Preserva headers de CORS adicionados antes da exceção para que o navegador consiga ler a resposta de erro.
+        var preservedHeaders = context.Response.Headers
+            .Where(h => h.Key.StartsWith("Access-Control-", StringComparison.OrdinalIgnoreCase)
+                     || string.Equals(h.Key, "Vary", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+
         context.Response.Clear();
+
+        foreach (var header in preservedHeaders)
+        {
+            context.Response.Headers[header.Key] = header.Value;
+        }
+
         context.Response.StatusCode = statusCode;
         context.Response.ContentType = "application/problem+json";
 

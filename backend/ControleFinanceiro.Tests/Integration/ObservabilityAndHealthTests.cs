@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text;
 using System.Text.Json;
 
 namespace ControleFinanceiro.Tests.Integration;
@@ -89,5 +90,40 @@ public class ObservabilityAndHealthTests : IClassFixture<CustomWebApplicationFac
         using var json = JsonDocument.Parse(body);
         Assert.Equal(404, json.RootElement.GetProperty("status").GetInt32());
         Assert.True(json.RootElement.TryGetProperty("correlationId", out _));
+    }
+
+    [Theory]
+    [InlineData("http://localhost:3000")]
+    [InlineData("http://localhost:5500")]
+    [InlineData("http://127.0.0.1:5500")]
+    public async Task PreflightCors_OrigemPermitida_RetornaHeaderAccessControlAllowOrigin(string origin)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Options, "/api/auth/register");
+        request.Headers.Add("Origin", origin);
+        request.Headers.Add("Access-Control-Request-Method", "POST");
+        request.Headers.Add("Access-Control-Request-Headers", "content-type");
+
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(origin, response.Headers.GetValues("Access-Control-Allow-Origin").FirstOrDefault());
+    }
+
+    [Fact]
+    public async Task PostAuthRegister_ErroDeValidacaoComOriginLocalhost3000_PreservaHeaderCors()
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/register")
+        {
+            Content = new StringContent(
+                "{\"email\":\"email-invalido\",\"senha\":\"123\"}",
+                Encoding.UTF8,
+                "application/json")
+        };
+        request.Headers.Add("Origin", "http://localhost:3000");
+
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Equal("http://localhost:3000", response.Headers.GetValues("Access-Control-Allow-Origin").FirstOrDefault());
     }
 }
