@@ -94,6 +94,8 @@ public class ObservabilityAndHealthTests : IClassFixture<CustomWebApplicationFac
 
     [Theory]
     [InlineData("http://localhost:3000")]
+    [InlineData("http://127.0.0.1:3000")]
+    [InlineData("http://10.62.206.36:3000")]
     [InlineData("http://localhost:5500")]
     [InlineData("http://127.0.0.1:5500")]
     public async Task PreflightCors_OrigemPermitida_RetornaHeaderAccessControlAllowOrigin(string origin)

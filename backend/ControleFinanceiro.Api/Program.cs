@@ -36,23 +36,23 @@ builder.Services.AddHealthChecks()
 builder.Services.AddControllers();
 
 // CORS
-var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>();
-if (allowedOrigins is not { Length: > 0 })
-{
-    allowedOrigins =
+var configuredOrigins = (builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [])
+    .Where(origin => !string.IsNullOrWhiteSpace(origin))
+    .Concat(
     [
         "http://localhost:3000",
+        "http://127.0.0.1:3000",
         "http://localhost:5500",
         "http://127.0.0.1:5500",
         "https://kyon-s2.github.io"
-    ];
-}
+    ])
+    .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("front", policy =>
     {
-        policy.WithOrigins(allowedOrigins)
+        policy.SetIsOriginAllowed(origin => IsAllowedCorsOrigin(origin, configuredOrigins))
               .AllowAnyHeader()
               .AllowAnyMethod();
     });
@@ -237,6 +237,40 @@ static async Task WriteHealthResponseAsync(
 
     await context.Response.WriteAsync(
         JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true }));
+}
+
+static bool IsAllowedCorsOrigin(string origin, IReadOnlySet<string> configuredOrigins)
+{
+    if (string.IsNullOrWhiteSpace(origin))
+        return false;
+
+    if (configuredOrigins.Contains(origin))
+        return true;
+
+    if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri))
+        return false;
+
+    if (uri.Scheme is not ("http" or "https"))
+        return false;
+
+    if (uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+        || uri.Host.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase))
+    {
+        return uri.Port is 3000 or 5500;
+    }
+
+    // Permite frontend servido via IP privado da rede local nas portas de desenvolvimento.
+    if (System.Net.IPAddress.TryParse(uri.Host, out var ip)
+        && ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork
+        && uri.Port is 3000 or 5500)
+    {
+        var bytes = ip.GetAddressBytes();
+        return bytes[0] == 10
+            || (bytes[0] == 172 && bytes[1] is >= 16 and <= 31)
+            || (bytes[0] == 192 && bytes[1] == 168);
+    }
+
+    return false;
 }
 
 public partial class Program { }
